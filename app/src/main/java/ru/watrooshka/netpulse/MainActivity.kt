@@ -97,11 +97,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-const val REPO_RELEASES = "https://github.com/dmitrystarosta/WhiteListCheck/releases"
-const val RUSTORE_URL = "https://www.rustore.ru/catalog/app/ru.watrooshka.netpulse"
-const val PLAY_URL = "https://play.google.com/store/apps/details?id=ru.watrooshka.netpulse"
 const val SITE_URL = "https://belyjspisok.ru/"
-const val REPO_URL = "https://github.com/dmitrystarosta/WhiteListCheck"
 
 // ---------- Модель данных ----------
 
@@ -871,7 +867,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         )
         val notif = android.app.Notification.Builder(ctx, "netmode")
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Белый список?")
+            .setContentTitle("NetPulse")
             .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
@@ -2741,7 +2737,7 @@ fun OnboardingWelcome(onEnable: () -> Unit, onLater: () -> Unit) {
         AppLogoMark(Modifier.size(96.dp))
         Spacer(Modifier.height(16.dp))
         Text(
-            "Белый список?",
+            "NetPulse",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
