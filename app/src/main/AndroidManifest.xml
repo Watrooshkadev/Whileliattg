@@ -40,7 +40,7 @@
         <receiver
             android:name=".StatusWidget"
             android:exported="false"
-            android:label="Белый список?">
+            android:label="NetPulse">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
