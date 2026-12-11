@@ -1,3 +1,36 @@
-# WhiteListCheck Telegram
+# NetPulse
 
-Independent Telegram-enabled fork of [WhiteListCheck](https://github.com/dmitrystarosta/WhiteListCheck). Original project copyright and MIT license are retained. Telegram bot integration is an added feature.
+NetPulse — Android-приложение для проверки доступности мобильного интернета и определения характерных ограничений сети.
+
+## Возможности
+
+- Ручная и фоновая проверка состояния сети.
+- Виджет с текущим результатом.
+- Настраиваемые группы проверяемых ресурсов.
+- Уведомления Telegram при изменении результата.
+- Токен Telegram-бота хранится локально в зашифрованном виде с Android Keystore.
+
+## Сборка
+
+Открой проект в Android Studio или выполни:
+
+```bash
+./gradlew assembleDebug
+```
+
+APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Telegram
+
+1. Создай бота через @BotFather.
+2. В приложении открой настройки Telegram и сохрани токен.
+3. Открой личный чат с ботом и нажми Start или отправь `/start`.
+4. Нажми «Получить Chat ID», отправь тестовое сообщение и включи уведомления.
+
+Если у бота настроен webhook, для получения обновлений через polling его нужно отключить. Токен не следует публиковать в репозитории или отправлять кому-либо.
+
+## Благодарности и лицензия
+
+Приложение основано на [WhiteListCheck](https://github.com/dmitrystarosta/WhiteListCheck) Дмитрия Старосты. Исходный проект распространяется по лицензии MIT; исходная лицензия сохранена в файле [LICENSE](LICENSE). Шрифты Golos Text распространяются по условиям, указанным в [FONT_LICENSE.txt](FONT_LICENSE.txt).
+
+NetPulse содержит изменения интерфейса, идентификатора приложения и интеграцию Telegram.

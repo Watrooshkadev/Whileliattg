@@ -1,4 +1,4 @@
-package ru.netstatus.app
+package ru.watrooshka.netpulse
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -24,7 +24,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 private object TelegramSecrets {
-    private const val ALIAS = "white_list_check_telegram"
+    private const val ALIAS = "netpulse_telegram_key"
     private const val PREFS = "telegram_secure"
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -75,14 +75,29 @@ private object TelegramApi {
         } finally { c.disconnect() }
     }
     fun detect(token: String): String {
-        val a = call(token, "getUpdates").optJSONArray("result") ?: error("Нет обновлений Telegram")
-        for (i in a.length() - 1 downTo 0) {
-            val u = a.optJSONObject(i) ?: continue
-            val m = u.optJSONObject("message") ?: u.optJSONObject("channel_post") ?: continue
-            val id = m.optJSONObject("chat")?.opt("id")?.toString()
+        val webhook = call(token, "getWebhookInfo").optJSONObject("result")
+        val webhookUrl = webhook?.optString("url").orEmpty()
+        if (webhookUrl.isNotBlank()) {
+            error("У бота включён webhook. Для получения Chat ID через приложение нужен режим polling. Отключи webhook у этого бота и повтори.")
+        }
+        val allowed = org.json.JSONArray()
+            .put("message").put("edited_message")
+            .put("channel_post").put("edited_channel_post")
+        val updates = call(token, "getUpdates",
+            JSONObject().put("timeout", 0).put("allowed_updates", allowed)
+        ).optJSONArray("result") ?: error("Telegram не вернул список обновлений.")
+        for (i in updates.length() - 1 downTo 0) {
+            val update = updates.optJSONObject(i) ?: continue
+            val message = update.optJSONObject("message")
+                ?: update.optJSONObject("edited_message")
+                ?: update.optJSONObject("channel_post")
+                ?: update.optJSONObject("edited_channel_post")
+            val chat = message?.optJSONObject("chat")
+                ?: update.optJSONObject("my_chat_member")?.optJSONObject("chat")
+            val id = chat?.opt("id")?.toString()
             if (!id.isNullOrBlank()) return id
         }
-        error("Chat ID не найден. Открой бота в Telegram, нажми Start и повтори.")
+        error("Telegram пока не передал сообщение боту. Открой личный чат именно с этим ботом, нажми Start или отправь /start, дождись ответа бота и снова нажми «Получить Chat ID».")
     }
     fun send(token: String, chat: String, text: String) {
         call(token, "sendMessage", JSONObject().put("chat_id", chat).put("text", text))
@@ -159,7 +174,7 @@ fun TelegramSettingsCard() {
                 busy = true
                 scope.launch {
                     status = try {
-                        withContext(Dispatchers.IO) { TelegramApi.send(token.trim(), chat, "✅ Тестовое сообщение от «Белый список?»") }
+                        withContext(Dispatchers.IO) { TelegramApi.send(token.trim(), chat, "✅ Тестовое сообщение от NetPulse") }
                         "Тестовое сообщение отправлено."
                     } catch (e: Exception) { e.message ?: "Ошибка отправки" }
                     busy = false
