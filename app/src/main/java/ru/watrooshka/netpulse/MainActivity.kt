@@ -1192,9 +1192,6 @@ fun MainScreen(
         ActivityResultContracts.RequestPermission()
     ) { /* результат не критичен: без разрешения просто не будет уведомлений */ }
 
-    // countsForReview: пользовательская проверка (кнопка «Проверить») увеличивает
-    // счётчик для блока «Отзывы». Тихая пересинхронизация при возврате в приложение
-    // вызывает runScan(false) — она не должна накручивать счётчик.
     fun runScan(countsForReview: Boolean = true) {
         scope.launch {
             state = state.copy(running = true, verdict = null)
@@ -1245,9 +1242,6 @@ fun MainScreen(
                         .putString("last_net", net)
                         .putString("last_operator", "")
                     // Счётчик для блока «Отзывы» — только на пользовательские проверки.
-                    if (countsForReview) {
-                        editor.putInt("scan_count", prefs.getInt("scan_count", 0) + 1)
-                    }
                     editor.apply()
                     StatusWidgetUpdater.update(context)
                     // Журнал — только на пользовательскую проверку (та же граница,
@@ -1367,9 +1361,6 @@ fun MainScreen(
                     .putString("last_net", net)
                     .putString("last_operator", operator)
                 // Счётчик для блока «Отзывы» — только на пользовательские проверки.
-                if (countsForReview) {
-                    editor.putInt("scan_count", prefs.getInt("scan_count", 0) + 1)
-                }
                 editor.apply()
                 TelegramStatusNotifier.onResult(context, verdict, net, CheckSource.MANUAL)
                 StatusWidgetUpdater.update(context)
@@ -1472,157 +1463,250 @@ fun MainScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    // Компактная шапка и карточка вердикта закреплены сверху,
-    // всё остальное прокручивается единым списком (фикс «трети экрана»).
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(10.dp))
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Я в белых списках?",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f)
-            )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "NETPULSE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.4.sp
+                )
+                Text(
+                    "Состояние соединения",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            IconButton(
+                onClick = onOpenHistory,
+                modifier = Modifier.tvFocusHighlight(CircleShape)
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.List, "История проверок")
+            }
             IconButton(
                 onClick = onOpenSettings,
-                // Сдвиг на 12dp вправо компенсирует внутренние поля IconButton
-                // (значок 24dp в области 48dp): видимый край шестерёнки встаёт
-                // на одну вертикаль с кнопкой «поделиться» и краем карточек.
-                modifier = Modifier
-                    .offset(x = 12.dp)
-                    .tvFocusHighlight(CircleShape)
+                modifier = Modifier.tvFocusHighlight(CircleShape)
             ) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = "Настройки списков",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Icon(Icons.Filled.Settings, "Настройки")
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(18.dp))
+        NetPulseStatusPanel(state)
+        Spacer(Modifier.height(14.dp))
 
-        VerdictCard(state)
+        Button(
+            onClick = { runScan() },
+            enabled = !state.running,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().height(58.dp)
+                .tvFocusHighlight(RoundedCornerShape(18.dp))
+        ) {
+            if (state.running) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Проверяем соединение…", style = MaterialTheme.typography.titleMedium)
+            } else {
+                Text("Проверить сейчас", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
 
-        Spacer(Modifier.height(12.dp))
-
-        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-            // Чип сети скрыт во время проверки: тип сети в этот момент
-            // перепроверяется, показывать старое значение нелогично.
+        Spacer(Modifier.height(14.dp))
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.networkType.isNotEmpty() && !state.running) {
                 item {
-                    // Чип сети слева, кнопка «поделиться» справа.
-                    // Alignment.Top — чтобы кнопка не уезжала вниз,
-                    // когда раскрывается пояснение чипа.
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(Modifier.weight(1f).align(Alignment.CenterVertically)) {
-                            NetworkChip(state.networkType, state.operator, netExpanded) { netExpanded = !netExpanded }
-                        }
-                        // Вход в «Историю» — всегда, когда виден этот ряд; «Поделиться
-                        // вердиктом» — только когда есть что шарить (вердикт получен).
-                        HistoryButton(onOpenHistory)
-                        if (state.verdict != null) {
-                            Spacer(Modifier.width(8.dp))
-                            ShareVerdictButton(state)
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Текущая сеть", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (state.operator.isNotBlank()) "${state.networkType} · ${state.operator}" else state.networkType,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (state.verdict != null) ShareVerdictButton(state)
                         }
                     }
                 }
             }
             item {
-                Button(
-                    onClick = { runScan() },
-                    enabled = !state.running,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .height(52.dp)
-                        .tvFocusHighlight(RoundedCornerShape(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        if (state.running) "Сканирую…" else "Проверить",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            if (state.verdict != null) {
-                item {
-                    Text(
-                        "Конфиг: ${state.configSource}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                    )
-                }
-            }
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 6.dp)
-                ) {
-                    Switch(
-                        checked = bgEnabled,
-                        modifier = Modifier.tvFocusHighlight(CircleShape),
-                        onCheckedChange = { on ->
-                            bgEnabled = on
-                            prefs.edit().putBoolean("bg_enabled", on).apply()
-                            if (on) {
-                                if (Build.VERSION.SDK_INT >= 33) {
-                                    permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                scheduleBackground(context)
-                            } else {
-                                cancelBackground(context)
+                    Column(Modifier.padding(16.dp)) {
+                        Text("АВТОМАТИЗАЦИЯ", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Фоновая проверка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Проверять сеть автоматически и сообщать об изменениях", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Switch(
+                                checked = bgEnabled,
+                                onCheckedChange = { on ->
+                                    bgEnabled = on
+                                    prefs.edit().putBoolean("bg_enabled", on).apply()
+                                    if (on) {
+                                        if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        scheduleBackground(context)
+                                    } else cancelBackground(context)
+                                }
+                            )
                         }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Фоновая проверка и уведомления",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Контроль скорости", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Дополнительный замер на мобильной сети", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = speedEnabled,
+                                onCheckedChange = { on ->
+                                    speedEnabled = on
+                                    prefs.edit().putBoolean("speed_check_enabled", on).apply()
+                                }
+                            )
+                        }
+                    }
                 }
             }
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    Switch(
-                        checked = speedEnabled,
-                        modifier = Modifier.tvFocusHighlight(CircleShape),
-                        onCheckedChange = { on ->
-                            speedEnabled = on
-                            prefs.edit().putBoolean("speed_check_enabled", on).apply()
-                        }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Замер скорости на мобильной сети",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
-            if (state.groupA.isNotEmpty()) {
-                item { GroupCard("Белый список (эталон доступности)", state.groupA, expA) { expA = !expA } }
-            }
-            if (state.groupB.isNotEmpty()) {
-                item { GroupCard("Обычный интернет (вне списка)", state.groupB, expB) { expB = !expB } }
-            }
+            if (state.groupA.isNotEmpty()) item { GroupCard("Эталонные сайты", state.groupA, expA) { expA = !expA } }
+            if (state.groupB.isNotEmpty()) item { GroupCard("Обычные сайты", state.groupB, expB) { expB = !expB } }
             if (state.groupC.isNotEmpty()) {
-                item { GroupCard("Заблокированные в РФ (контроль)", state.groupC, expC) { expC = !expC } }
+                item { GroupCard("Контроль доступности", state.groupC, expC) { expC = !expC } }
                 item { Footnote(whyExpanded) { whyExpanded = !whyExpanded } }
             }
-            item { AppFooter(onOpenHelp, state.checkedAt) }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(onClick = onOpenHelp) {
+                        Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Справка по подключению")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun NetPulseStatusPanel(state: ScanState) {
+    val colors = verdictColors(state.verdict)
+    val heading = when (state.verdict) {
+        Verdict.NORMAL -> "Соединение стабильно"
+        Verdict.WHITELIST -> "Обнаружен белый список"
+        Verdict.THROTTLED -> "Скорость ограничена"
+        Verdict.NO_INTERNET -> "Нет подключения"
+        Verdict.VPN_OR_ABROAD -> "VPN или другая страна"
+        Verdict.UNKNOWN -> "Не удалось определить"
+        null -> if (state.running) "Идёт диагностика" else "Готово к проверке"
+    }
+    val detail = when (state.verdict) {
+        Verdict.NORMAL -> "Основные сайты доступны. Признаков ограничений не обнаружено."
+        Verdict.WHITELIST -> "Часть сайтов доступна, остальные могут быть ограничены сетью."
+        Verdict.THROTTLED -> "Сайты отвечают, но скорость вне списка заметно снижена."
+        Verdict.NO_INTERNET -> "Устройство не может установить соединение с интернетом."
+        Verdict.VPN_OR_ABROAD -> "Результаты похожи на работу через VPN или подключение вне РФ."
+        Verdict.UNKNOWN -> "Повторите проверку немного позже."
+        null -> if (state.running) "Проверяем контрольные адреса и анализируем ответы." else "Нажмите кнопку ниже, чтобы проверить доступность сайтов."
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.container
+    ) {
+        Column(Modifier.padding(22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                        .background(colors.content.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (state.running) {
+                        CircularProgressIndicator(Modifier.size(24.dp), color = colors.content, strokeWidth = 2.5.dp)
+                    } else {
+                        Icon(
+                            when (state.verdict) {
+                                Verdict.NORMAL -> Icons.Filled.Check
+                                Verdict.NO_INTERNET -> Icons.Filled.Close
+                                else -> Icons.Filled.Info
+                            },
+                            contentDescription = null,
+                            tint = colors.content,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            state.running -> "ВЫПОЛНЯЕТСЯ ПРОВЕРКА"
+                            state.verdict == null -> "ОЖИДАЕТ ПРОВЕРКИ"
+                            else -> "РЕЗУЛЬТАТ ДИАГНОСТИКИ"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.2.sp,
+                        color = colors.content.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(heading, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.content)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.content.copy(alpha = 0.9f), lineHeight = 21.sp)
+            if (state.speedChecked) {
+                Spacer(Modifier.height(14.dp))
+                Surface(color = colors.content.copy(alpha = 0.10f), shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Вне списка", style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.7f))
+                            Text(speedHuman(state.speedTestKbits), fontWeight = FontWeight.Bold, color = colors.content)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Эталон", style = MaterialTheme.typography.labelSmall, color = colors.content.copy(alpha = 0.7f))
+                            Text(speedHuman(state.speedRefKbits), fontWeight = FontWeight.Bold, color = colors.content)
+                        }
+                    }
+                }
+            }
+            if (state.checkedAt > 0L && !state.running) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Проверено: " + java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(state.checkedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.content.copy(alpha = 0.7f)
+                )
+            }
         }
     }
 }
@@ -1732,7 +1816,7 @@ fun shareVerdict(context: Context, state: ScanState) {
     val net = if (state.operator.isNotBlank()) "${state.networkType} · ${state.operator}"
               else state.networkType
     val text = "$verdictText$speedText. Сеть: $net. " +
-        "Проверено $time приложением „Белый список?“: $SITE_URL"
+        "Проверено $time приложением NetPulse"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
@@ -2571,168 +2655,14 @@ fun AppLogoMark(modifier: Modifier = Modifier) {
 
 @Composable
 fun AppFooter(onOpenHelp: () -> Unit, scanTick: Long) {
-    val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
-    val version = remember {
-        try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        } catch (e: Exception) { "?" }
-    }
-    // Просьба об отзыве — ПО ТРИГГЕРУ и в ОКНЕ: показываем на 3-й, 4-й и 5-й
-    // завершённой проверке (человек уже распробовал приложение). Если к 6-й
-    // так и не кликнул — прячем сами, чтобы не надоедать. Клик по RuStore/GitHub
-    // ставит review_dismissed и закрывает сразу. На ТВ не показываем вовсе —
-    // оставить отзыв там неудобно (нет нормального браузера/клавиатуры).
-    // scanTick = state.checkedAt: меняется после каждой проверки и заставляет
-    // футер перечитать scan_count (иначе Compose мог бы пропустить рекомпозицию
-    // и не показать/не скрыть карточку в нужный момент).
-    val prefs = remember { context.getSharedPreferences("netstatus", Context.MODE_PRIVATE) }
-    val isTv = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
-    var reviewDismissed by remember { mutableStateOf(prefs.getBoolean("review_dismissed", false)) }
-    val scanCount = remember(scanTick) { prefs.getInt("scan_count", 0) }
-    val showReview = scanCount in 3..5 && !reviewDismissed && !isTv
-    Column(
-        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 18.dp),
+        horizontalArrangement = Arrangement.Center
     ) {
-        // Карточка «нет рекламы» + просьба об отзыве. Показываем по триггеру
-        // (см. showReview выше). Нажатие на любую кнопку прячет карточку навсегда.
-        if (showReview) {
-            ReviewCard(onEngaged = {
-                prefs.edit().putBoolean("review_dismissed", true).apply()
-                reviewDismissed = true
-            })
-            // Отступ до логотипа — только когда карточка показана.
-            Spacer(Modifier.height(22.dp))
-        }
-        // Небольшой логотип приложения — ненавязчивая подпись бренда.
-        // Векторный знак без плитки, подстраивается под тему. Тап —
-        // открывает сайт приложения.
-        AppLogoMark(
-            modifier = Modifier
-                .size(52.dp)
-                .tvFocusHighlight()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClickLabel = "Открыть сайт приложения") {
-                    uriHandler.openUri(SITE_URL)
-                }
-                .padding(6.dp)
-        )
-        Spacer(Modifier.height(22.dp))
-        // Копирайт стоит ВЫШЕ ссылок намеренно: на Android TV прокрутка
-        // следует за фокусом пульта и доезжает до последнего фокусируемого
-        // элемента. Нефокусируемый копирайт ниже ссылок остался бы за краем.
-        Text(
-            "© 2026 · Dmitry Starosta",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Версия $version · проверить обновления",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .tvFocusHighlight()
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-                .clickable { uriHandler.openUri(REPO_RELEASES) }
-        )
-        Spacer(Modifier.height(2.dp))
-        // Значок ⓘ вместо «?» — единообразно с чипом сети и «Почему ошибки».
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .tvFocusHighlight()
-                .clickable { onOpenHelp() }
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text(
-                "Как остаться на связи",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-}
-
-// Карточка «в приложении нет рекламы» с двумя одинаковыми по форме
-// кнопками-ссылками: RuStore (отзыв и оценка) и GitHub (звезда репозиторию).
-// Логотипы в родных цветах: иконка RuStore — как есть (Image, без тонировки),
-// марка GitHub — тонируется темой (Icon + tint), чтобы быть видимой и на
-// светлой, и на тёмной теме.
-@Composable
-fun ReviewCard(onEngaged: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                "В приложении нет рекламы. Новые функции появляются благодаря " +
-                    "вашим отзывам и письмам. Будем рады оценке.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            // Верхний ряд: RuStore слева, Google Play справа.
-            Row {
-                OutlinedButton(
-                    onClick = { onEngaged(); uriHandler.openUri(RUSTORE_URL) },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).tvFocusHighlight(RoundedCornerShape(12.dp))
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_rustore),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("RuStore")
-                }
-                Spacer(Modifier.width(10.dp))
-                OutlinedButton(
-                    onClick = { onEngaged(); uriHandler.openUri(PLAY_URL) },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).tvFocusHighlight(RoundedCornerShape(12.dp))
-                ) {
-                    // Google Play — многоцветный логотип, НЕ тонируем (как RuStore).
-                    Image(
-                        painter = painterResource(R.drawable.ic_googleplay),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Google Play")
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            // Ниже — GitHub на всю ширину.
-            OutlinedButton(
-                onClick = { onEngaged(); uriHandler.openUri(REPO_URL) },
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                modifier = Modifier.fillMaxWidth().tvFocusHighlight(RoundedCornerShape(12.dp))
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_github),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("GitHub")
-            }
+        TextButton(onClick = onOpenHelp) {
+            Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Справка")
         }
     }
 }
