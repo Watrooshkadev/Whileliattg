@@ -2960,19 +2960,6 @@ fun ConnectivityHelpScreen(onDone: () -> Unit, showBack: Boolean) {
             modifier = Modifier.padding(top = 14.dp)
         )
 
-        // Блок «нет рекламы» + отзыв — постоянно, но ТОЛЬКО когда экран открыт
-        // из подвала (showBack), не на онбординге: на первом запуске просить
-        // оценку ещё не о чем. На ТВ не показываем (оставить отзыв там неудобно).
-        // Увеличенный отступ сверху визуально отделяет блок от инструкций.
-        // Клик по кнопке ставит review_dismissed — тогда и карточка на главной
-        // больше не появится.
-        if (showBack && !isTv) {
-            Spacer(Modifier.height(28.dp))
-            ReviewCard(onEngaged = {
-                prefs.edit().putBoolean("review_dismissed", true).apply()
-            })
-        }
-
             // Нижний отступ внутри прокрутки, чтобы последний блок не прилипал
             // к краю (или к кнопке «Готово») при докрутке донизу.
             Spacer(Modifier.height(20.dp))
