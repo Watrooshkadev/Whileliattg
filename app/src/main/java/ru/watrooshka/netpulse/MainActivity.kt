@@ -744,6 +744,7 @@ class WidgetScanWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 .putString("last_operator", "")
                 .apply()
             CheckLog.append(ctx, LogEntry(now, Verdict.NO_INTERNET, net, "", CheckSource.WIDGET))
+            TelegramStatusNotifier.onResult(ctx, Verdict.NO_INTERNET, net, CheckSource.WIDGET)
             StatusWidgetUpdater.update(ctx)
             return Result.success()
         }
@@ -775,6 +776,7 @@ class WidgetScanWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             .putString("last_operator", operator)
             .apply()
         CheckLog.append(ctx, LogEntry(now, verdict, net, operator, CheckSource.WIDGET, test.kbits, ref.kbits))
+        TelegramStatusNotifier.onResult(ctx, verdict, net, CheckSource.WIDGET)
         StatusWidgetUpdater.update(ctx)
         return Result.success()
     }
@@ -834,6 +836,7 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             .putString("last_operator", operator)
             .apply()
         CheckLog.append(ctx, LogEntry(now, verdict, net, operator, CheckSource.BACKGROUND, test.kbits, ref.kbits))
+        TelegramStatusNotifier.onResult(ctx, verdict, net, CheckSource.BACKGROUND)
         StatusWidgetUpdater.update(ctx)
         return Result.success()
     }
@@ -1368,6 +1371,7 @@ fun MainScreen(
                     editor.putInt("scan_count", prefs.getInt("scan_count", 0) + 1)
                 }
                 editor.apply()
+                TelegramStatusNotifier.onResult(context, verdict, net, CheckSource.MANUAL)
                 StatusWidgetUpdater.update(context)
 
                 // Журнал — только на пользовательскую проверку (см. выше).
@@ -2180,6 +2184,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(bottom = 4.dp)
         )
         LazyColumn(Modifier.weight(1f)) {
+            item {
+                TelegramSettingsCard()
+            }
             item {
                 EditableGroup(
                     "Белый список (эталон доступности)", lists.first,
