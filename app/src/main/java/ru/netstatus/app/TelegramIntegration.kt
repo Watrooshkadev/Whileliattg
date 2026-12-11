@@ -143,7 +143,7 @@ fun TelegramSettingsCard() {
             OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Bot Token") },
                 singleLine = true, visualTransformation = PasswordVisualTransformation())
             Button(onClick = { TelegramSecrets.save(ctx, token); status = "Токен сохранён." },
-                Modifier.fillMaxWidth()) { Text("Сохранить токен") }
+                modifier = Modifier.fillMaxWidth()) { Text("Сохранить токен") }
             Text("Chat ID: ${chat.ifBlank { "не определён" }}", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy && token.isNotBlank(), onClick = {
                 busy = true
@@ -154,7 +154,7 @@ fun TelegramSettingsCard() {
                     } catch (e: Exception) { e.message ?: "Не удалось получить Chat ID" }
                     busy = false
                 }
-            }, Modifier.fillMaxWidth()) { Text(if (busy) "Получаю…" else "Получить Chat ID") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Получаю…" else "Получить Chat ID") }
             OutlinedButton(enabled = !busy && token.isNotBlank() && chat.isNotBlank(), onClick = {
                 busy = true
                 scope.launch {
@@ -164,7 +164,7 @@ fun TelegramSettingsCard() {
                     } catch (e: Exception) { e.message ?: "Ошибка отправки" }
                     busy = false
                 }
-            }, Modifier.fillMaxWidth()) { Text("Отправить тест") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Отправить тест") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Уведомлять об изменении статуса", Modifier.weight(1f))
                 Switch(enabled, { enabled = it; p.edit().putBoolean("enabled", it).apply() })
